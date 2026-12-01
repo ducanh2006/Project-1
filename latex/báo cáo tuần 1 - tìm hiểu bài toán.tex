@@ -1,0 +1,187 @@
+\documentclass[13pt,a4paper]{article}
+
+% ===== Tieng Viet: tu dong chon theo engine =====
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage{lmodern}
+  \usepackage{listingsutf8}
+\else
+  \usepackage{fontspec}
+  \setmainfont{Latin Modern Roman}
+  \setmonofont{DejaVu Sans Mono}
+\fi
+
+% ===== Cac goi tien ich =====
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!8},
+  keepspaces=true,
+  columns=fullflexible,
+}
+\ifPDFTeX
+  \lstset{inputencoding=utf8, extendedchars=true}
+\fi
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Tìm hiểu bài toán}
+\end{center}
+
+\section{Bối cảnh bài báo}
+
+\textbf{Bài toán:} Bài báo nghiên cứu bài toán Multi-Pickup and Delivery Problem with Time Windows (MPDPTW). Đây là dạng bài toán tổng quát của bài toán lấy và giao hàng truyền thống, xuất hiện phổ biến trong các ứng dụng hậu cần theo yêu cầu (on-demand logistics) như chuyển phát nhanh và dịch vụ giao đồ ăn.
+
+\textbf{Thách thức:} Trong MPDPTW, mỗi yêu cầu vận chuyển (request) có thể gồm nhiều điểm lấy hàng (multi-pickup) nhưng chỉ có một điểm giao hàng (single delivery), đòi hỏi tất cả các điểm lấy hàng phải được phục vụ trước khi tới điểm giao. Các phương pháp tối ưu chính xác trước đây chủ yếu dựa trên mô hình Quy hoạch tuyến tính hỗn hợp nguyên lớn kết hợp Nhánh và Cắt. Tuy nhiên, các phương pháp này thường gặp khó khăn về khả năng mở rộng quy mô, đặc biệt với các bài toán có khung thời gian rộng do không gian nghiệm khả thi bùng nổ.
+
+\textbf{Đóng góp chính:} Tác giả đề xuất khung giải thuật chính xác PRE-SP (Pruned Route-Enumeration and Set-Partitioning). Thuật toán tách biệt việc kiểm tra tính khả thi tuyến đường đơn lẻ với việc chọn tuyến đường toàn cục bằng cách:
+\begin{itemize}[nosep]
+  \item Liệt kê các tập con yêu cầu khả thi (candidate request subsets) và giải bài toán con khả thi tuyến đường.
+  \item Sử dụng các quy tắc cắt tỉa an toàn (infeasibility propagation, horizon-based pruning) để loại bỏ sớm các tập con không thể tạo thành tuyến đường hợp lệ mà vẫn bảo toàn tính tối ưu.
+  \item Giải bài toán chủ Phân hoạch tập hợp (Set Partitioning) để chọn ra tập tuyến đường tối ưu.
+\end{itemize}
+
+\section{Diễn đạt bằng lời bài toán}
+
+Có một đội xe gồm $K$ chiếc xe giống nhau, xuất phát từ một kho trung tâm chung.
+
+Cần phục vụ tập hợp $R$ yêu cầu vận chuyển (requests). Mỗi yêu cầu $r$ bao gồm một danh sách các điểm lấy hàng $P_r$ và một điểm giao hàng $d_r$. Tất cả các điểm lấy hàng thuộc yêu cầu phải được ghé thăm trước khi hàng được giao tới điểm $d_r$.
+
+Mỗi điểm ghé thăm (kho, điểm lấy hàng, điểm giao hàng) có thời gian phục vụ $s_i$ và một cửa sổ thời gian $[a_i, b_i]$. Xe có thể đến sớm và chờ cho đến khi cửa sổ thời gian bắt đầu, nhưng phải bắt đầu dịch vụ trong khoảng $[a_i, b_i]$.
+
+Chi phí di chuyển và thời gian di chuyển giữa hai điểm $i$ và $j$ tương ứng là $c_{ij}$ và $t_{ij}$ (giả định $c_{ij} = t_{ij}$).
+
+Trong biến thể có sức chứa (Capacitated MPDPTW), mỗi xe có sức chứa tối đa $Q$. Tải trọng trên xe thay đổi khi lấy hàng ($q_i > 0$) và giảm về 0 sau khi hoàn tất giao hàng.
+
+\textbf{Mục tiêu:} Tìm một tập hợp các tuyến đường xe (mỗi xe phục vụ một chuỗi các yêu cầu) sao cho mỗi yêu cầu vận chuyển được phục vụ đúng một lần, thỏa mãn tất cả các ràng buộc về thứ tự lấy/giao hàng, cửa sổ thời gian, sức chứa của xe, và tổng thời gian di chuyển của toàn bộ đội xe là nhỏ nhất.
+
+\section{Đầu vào}
+
+Đồ thị có hướng $G = (V, A)$:
+\begin{itemize}[nosep]
+  \item Tập đỉnh $V$, trong đó $o$ là kho xuất phát (origin depot), $d$ là kho kết thúc (destination depot), $P$ là tập các điểm lấy hàng, và $D$ là tập các điểm giao hàng.
+  \item Tập các yêu cầu vận chuyển $R$. Với mỗi yêu cầu $r$, có tập điểm lấy hàng $P_r$ và điểm giao hàng duy nhất $d_r$.
+\end{itemize}
+
+\textbf{Thông số di chuyển:}
+\begin{itemize}[nosep]
+  \item $t_{ij}$: Thời gian di chuyển trên cung $(i,j)$.
+  \item $c_{ij}$: Chi phí di chuyển trên cung $(i,j)$ (trong bài báo $c_{ij} = t_{ij}$).
+\end{itemize}
+
+\textbf{Thông số thời gian:}
+\begin{itemize}[nosep]
+  \item $s_i$: Thời gian phục vụ tại đỉnh $i$.
+  \item $[a_i, b_i]$: Cửa sổ thời gian phục vụ tại đỉnh $i$. $H$ là khung thời gian toàn cục.
+\end{itemize}
+
+\textbf{Thông số đội xe và tải trọng:}
+\begin{itemize}[nosep]
+  \item $K$: Số lượng xe tối đa sẵn có.
+  \item $Q$: Sức chứa tối đa của mỗi xe (đối với biến thể Capacitated MPDPTW).
+  \item $q_i$: Tải trọng thay đổi tại đỉnh $i$ ($q_i > 0$ với điểm lấy hàng, và $q_i < 0$ với điểm giao hàng).
+\end{itemize}
+
+\section{Đầu ra}
+
+Một tập hợp các tuyến đường xe khả thi.
+\begin{itemize}[nosep]
+  \item Mỗi tuyến đường $r$ phục vụ một tập con các yêu cầu $S$, là một chuỗi thứ tự các đỉnh bắt đầu từ $o$, đi qua tất cả các điểm pickup và delivery tương ứng của $S$, và kết thúc tại $d$.
+  \item Các tập con $S$ tạo thành một phân hoạch của $R$ (tức là mọi yêu cầu đều được phục vụ bởi đúng một tuyến đường).
+  \item Tổng chi phí/thời gian di chuyển toàn cục là nhỏ nhất.
+\end{itemize}
+
+\section{Hàm mục tiêu}
+
+Cực tiểu hóa tổng thời gian di chuyển của toàn bộ đội xe:
+\[
+\min \sum_{(i,j)\in A} c_{ij}\,x_{ij}.
+\]
+
+\section{Các ràng buộc}
+
+\subsection{Ràng buộc trong bài toán con}
+
+\paragraph{Ràng buộc cửa sổ thời gian.}
+\[
+a_i \le S_i \le b_i, \qquad \forall i \in V.
+\]
+
+\paragraph{Ràng buộc lan truyền thời gian.}
+\[
+S_i + s_i + t_{ij} - M_{ij}\,(1 - x_{ij}) \le S_j, \qquad \forall (i,j) \in A,
+\]
+trong đó $M_{ij} = \max\{0,\; b_i + s_i + t_{ij} - a_j\}$.
+
+\paragraph{Ràng buộc thứ tự Lấy - Giao.}
+\[
+S_i + s_i + t_{i,d_r} \le S_{d_r}, \qquad \forall r \in R,\; \forall i \in P_r.
+\]
+
+\paragraph{Ràng buộc luôn xuất phát và kết thúc tại depot.}
+\[
+\sum_{j:(o,j)\in A} x_{oj} = 1, \qquad \sum_{i:(i,d)\in A} x_{id} = 1.
+\]
+
+\paragraph{Ràng buộc luồng tại các đỉnh khách hàng (đi vào và đi ra đúng 1 lần).}
+\[
+\sum_{j:(i,j)\in A} x_{ij} = 1, \qquad \sum_{j:(j,i)\in A} x_{ji} = 1, \qquad \forall i \in P \cup D.
+\]
+
+\paragraph{Ràng buộc loại bỏ chu trình con.}
+\[
+\sum_{i\in U}\sum_{j\in U} x_{ij} \le |U| - 1, \qquad \forall U \subset N,\; U \neq \emptyset.
+\]
+
+\paragraph{Ràng buộc sức chứa xe (đối với biến thể Capacitated MPDPTW).}
+\[
+0 \le F_{ij} \le Q\,x_{ij}, \qquad \forall (i,j) \in A.
+\]
+
+\section{Một số phương pháp giải đã đề xuất}
+
+\paragraph{1. Cách truyền thống: Mô hình MIP toàn cục (Monolithic MIP).}
+\begin{itemize}[nosep]
+  \item \textbf{Cách làm:} Gom tất cả các quyết định (phân chia yêu cầu cho từng xe, sắp xếp thứ tự ghé thăm các điểm, tính toán thời gian và tải trọng) vào một mô hình MIP duy nhất.
+  \item \textbf{Cách giải:} Sử dụng các phần mềm giải toán tối ưu (solver như Gurobi, CPLEX) chạy thuật toán Nhánh và Cắt (Branch-and-Cut) trên toàn bộ mô hình đó.
+  \item Các mô hình tiêu biểu trong văn kiện:
+  \begin{itemize}[nosep]
+    \item Mô hình ARF (Aziez et al., 2020).
+    \item Mô hình ATIF cho bài toán có sức chứa (Kohar \& Jakhar, 2021).
+    \item Mô hình UCMPDPTW (Kohar et al., 2023).
+  \end{itemize}
+  \item \textbf{Hạn chế:} Khi số lượng điểm tăng lên hoặc cửa sổ thời gian rộng (W-type), không gian nghiệm của mô hình MIP toàn cục bùng nổ, làm cho thời gian giải kéo dài hoặc solver bị quá tải không tìm được nghiệm tối ưu.
+\end{itemize}
+
+\paragraph{2. Cách tiếp cận của bài báo này (Khung PRE-SP): Phân rã thành các mô hình MIP nhỏ.}
+Thay vì đưa tất cả vào một mô hình MIP khổng lồ, bài báo chia nhỏ quy trình thành hai bài toán MIP cấp độ khác nhau:
+\begin{itemize}[nosep]
+  \item \textbf{Bài toán con MIP (Route-Feasibility Subproblem):} Giải mô hình MIP quy mô rất nhỏ cho từng tập con các yêu cầu (chỉ xét trên 1 xe) để kiểm tra tính khả thi và tìm thời gian di chuyển ngắn nhất cho tập con đó.
+  \item \textbf{Bài toán chủ MIP (Set-Partitioning Master Problem):} Sau khi đã liệt kê và cắt tỉa các tuyến đường khả thi, giải một bài toán MIP Phân hoạch tập hợp (Set Partitioning) để chọn ra tập hợp các tuyến đường tối ưu phủ toàn bộ yêu cầu.
+\end{itemize}
+
+\end{document}

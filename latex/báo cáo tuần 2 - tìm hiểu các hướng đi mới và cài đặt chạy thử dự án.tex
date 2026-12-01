@@ -1,0 +1,357 @@
+\documentclass[13pt,a4paper]{article}
+
+% ===== Tieng Viet: tu dong chon theo engine =====
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage{lmodern}
+  \usepackage{listingsutf8}
+\else
+  \usepackage{fontspec}
+  \setmainfont{Latin Modern Roman}
+  \setmonofont{DejaVu Sans Mono}
+\fi
+
+% ===== Cac goi tien ich =====
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!8},
+  keepspaces=true,
+  columns=fullflexible,
+}
+\ifPDFTeX
+  \lstset{inputencoding=utf8, extendedchars=true}
+\fi
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Tìm hiểu các hướng đi mới và cài đặt chạy thử dự án}
+\end{center}
+
+\section{Tổng quan bài báo nghiên cứu gốc}
+
+\begin{itemize}[nosep]
+  \item \textbf{Tên bài báo:} \emph{An exact pruned route-enumeration and set-partitioning approach for the multi-pickup and delivery problem with time windows} (Xuất bản trên \emph{Computers \& Operations Research}).
+  \item \textbf{Tác giả:} Conor Kikkert, Michael Forbes (School of Mathematics and Physics, The University of Queensland, Australia).
+  \item \textbf{Đường dẫn bài báo:} \url{https://www.sciencedirect.com/science/article/pii/S0305054826002613}
+\end{itemize}
+
+\subsection{Bài toán MPDPTW là gì?}
+MPDPTW (Multi-Pickup and Delivery Problem with Time Windows) là bài toán mở rộng tổng quát của bài toán PDPTW cổ điển:
+\begin{itemize}[nosep]
+  \item Mỗi yêu cầu vận chuyển (request) $r \in R$ bao gồm nhiều điểm lấy hàng (pickup nodes) $P_r = \{p_1, p_2, \ldots\}$ và đúng một điểm giao hàng (delivery node) $d_r$.
+  \item \textbf{Ràng buộc tiên quyết (Precedence constraint):} Xe phải ghé thăm tất cả các điểm lấy hàng $P_r$ trước khi được phép đến điểm giao $d_r$.
+  \item \textbf{Ràng buộc cửa sổ thời gian (Time Windows):} Mỗi điểm $i$ chỉ được phục vụ trong khoảng $[a_i, b_i]$. Nếu xe đến sớm hơn $a_i$, xe phải chờ.
+  \item \textbf{Ràng buộc dung lượng (Capacity):} Tổng lượng hàng trên xe tại mọi thời điểm không được vượt quá tải trọng $Q$.
+  \item \textbf{Mục tiêu:} Tìm tập lộ trình cho đội xe $K$ sao cho phục vụ hết tất cả các request đúng một lần và tổng chi phí (quãng đường/thời gian di chuyển) là nhỏ nhất.
+\end{itemize}
+
+\subsection{Đóng góp phương pháp luận của PRE-SP}
+Trước bài báo này, các phương pháp chính xác (exact methods) chủ yếu sử dụng mô hình Mixed Integer Linear Programming (MILP) nguyên khối giải bằng \textbf{Branch-and-Cut} (B\&C) hoặc \textbf{Branch-and-Price} (B\&P / Column Generation động). Tuy nhiên, trên tập benchmark có cửa sổ thời gian nới lỏng (loose, \texttt{l}) hoặc chân trời thời gian rộng (wide-horizon, \texttt{w}), B\&C bị suy yếu nghiêm trọng vì miền nới lỏng tuyến tính (LP relaxation) quá lỏng và không gian nhánh quá lớn.
+
+Phương pháp \textbf{PRE-SP (Pruned Route Enumeration with Set Partitioning)} tiếp cận theo hướng \textbf{Route-first, Cluster-second}:
+\begin{enumerate}[nosep]
+  \item Thay vì sinh cột động (pricing trong B\&P), PRE-SP \textbf{liệt kê trước (a priori) các lộ trình đơn khả thi} cho từng tập con các request ($S \subseteq R$).
+  \item Ứng dụng \textbf{luật tỉa bảo toàn tính tối ưu tuyệt đối (exactness-preserving pruning)}:
+  \begin{itemize}[nosep]
+    \item \emph{Infeasibility Propagation:} Nếu một tập request $S$ không thể phục vụ trên cùng 1 xe, thì mọi tập cha $S \cup \{r\}$ đều bất khả thi (loại bỏ không cần giải).
+    \item \emph{Horizon-based Screening:} Tỉa sớm dựa trên tổng thời gian phục vụ tối thiểu so với thời gian tối đa của depot.
+  \end{itemize}
+  \item Giải bài toán \textbf{Set-Partitioning Master Problem} trên tập lộ trình đã lọc để chọn ra bộ lộ trình tối ưu toàn cục.
+  \item \textbf{Hiệu chỉnh tải trọng động (Dynamic Capacity Correction):} Giải bài toán ban đầu bỏ qua ràng buộc tải trọng (uncapacitated), sau đó kiểm tra và chỉ giải lại các lộ trình nào được chọn trong nghiệm tối ưu nếu lộ trình đó vi phạm tải trọng.
+\end{enumerate}
+
+\section{Kiến trúc codebase chi tiết}
+
+Toàn bộ mã nguồn nằm trong thư mục \path{code/}.
+
+\begin{lstlisting}
+code/
+|-- cli.py                          # Main entry point (CLI launcher)
+|-- README.md                       # Summary docs of the original repo
+|-- mpdtw_instances_2019/           # 120 standard benchmark instances
+|-- routes/                         # Pre-solved optimal routes (for reference)
+`-- src/
+    `-- mpdptw/
+        |-- common/
+        |   |-- parsers.py          # Read data, distance matrix, tighten time windows
+        |   |-- big_M.py            # Optimal Big-M per arc
+        |   |-- route_time_lifted.py# MILP model for the route of one request subset
+        |   |-- cli.py              # Command-line arguments for the solver
+        |   `-- printers/           # Print route results
+        `-- methods/
+            `-- PRE_SP/
+                `-- multi_thread_route_generation.py  # Main PRE-SP algorithm (multi-process)
+\end{lstlisting}
+
+\subsection{Luồng hoạt động của thuật toán (Workflow)}
+\begin{enumerate}[nosep]
+  \item Đọc file instance (\texttt{parsers.py}).
+  \item Thắt chặt time window và loại các cung bất khả thi.
+  \item Khởi tạo tập ứng viên cấp 1 (frontier $k = 1$: các request đơn lẻ).
+  \item Với mỗi cấp $k$, nếu còn tập ứng viên: tỉa sớm (Infeasibility Mask / Horizon Bound) để loại các tập vi phạm; các tập còn lại được giải mô hình con MILP (đa tiến trình \texttt{ProcessPoolExecutor}). Nếu khả thi thì lưu route tối ưu và chi phí vào $\Omega$; nếu bất khả thi thì ghi nhận Infeasible Mask (bitmask).
+  \item Mở rộng frontier lên cấp $k+1$ (ghép thêm request $r > \max(S)$), rồi lặp lại bước 4.
+  \item Khi đã hết ứng viên, tổng hợp toàn bộ route khả thi vào $\Omega$ và giải Set-Partitioning Master Problem (Gurobi IP).
+  \item Nếu bật chế độ kiểm tra tải trọng (\texttt{--cap}): kiểm tra route nào trong nghiệm bị vượt quá tải trọng $Q$, giải lại MILP có ràng buộc tải cho riêng route đó, rồi giải lại Master. Nếu không, xuất nghiệm tối ưu và kết thúc.
+\end{enumerate}
+
+\subsection{Chi tiết các module quan trọng}
+
+\subsubsection{\texttt{parsers.py} \& tiền xử lý (Preprocessing)}
+\begin{itemize}[nosep]
+  \item Đọc tọa độ, nhu cầu hàng, thời gian phục vụ, time window $[a_i, b_i]$ của depot và các node.
+  \item Áp dụng thuật toán 4 bước của Ascheuer et al. (2001) để thu hẹp khoảng $[a_i, b_i]$ dựa trên khoảng cách tam giác.
+  \item Áp dụng quy tắc thắt chặt đặc thù cho điểm delivery:
+  \[
+  a_{d_r} \leftarrow \max\left\{a_{d_r},\ \max_{k \in P_r}(a_k + s_k + t_{k, d_r})\right\}
+  \]
+  \item Loại bỏ các cung $(i, j)$ chắc chắn vi phạm thời gian: $a_i + s_i + t_{ij} > b_j$.
+\end{itemize}
+
+\subsubsection{\texttt{route\_time\_lifted.py} - bài toán con xác định tính khả thi (Route-Feasibility Subproblem)}
+Cho một tập con các request $S \subseteq R$, mô hình MILP tìm lộ trình đơn có chi phí nhỏ nhất:
+\begin{itemize}[nosep]
+  \item Các biến nhị phân $x_{ij} \in \{0, 1\}$ chỉ việc xe đi từ $i$ đến $j$.
+  \item Biến thời gian liên tục $S_i$ chỉ thời điểm bắt đầu phục vụ tại điểm $i$.
+  \item Ràng buộc Big-M lan truyền thời gian:
+  \[
+  S_i + s_i + t_{ij} - M_{ij}(1 - x_{ij}) \le S_j
+  \]
+  với $M_{ij} = \max\{0, b_i + s_i + t_{ij} - a_j\}$.
+  \item Ràng buộc thứ tự tiên quyết pickup trước delivery:
+  \[
+  S_i + s_i + t_{i, d_r} \le S_{d_r}, \quad \forall i \in P_r
+  \]
+  \item Với các instance loại \texttt{w} (không có time window cục bộ, chỉ có horizon $H$), mô hình loại bỏ biến $S_i$ và bổ sung các ràng buộc cắt chu trình con (Lifted Subtour Elimination Constraints - LSEC) và ràng buộc đường đi bất khả thi (Infeasible Path Constraints) thông qua cơ chế Callback (Lazy Constraints).
+\end{itemize}
+
+\subsubsection{\texttt{multi\_thread\_route\_generation.py} - liệt kê lộ trình và tỉa nhánh}
+\begin{itemize}[nosep]
+  \item Quản lý tập con bằng \textbf{Bitmask} ($1 \ll p$) giúp kiểm tra tập con cực nhanh qua phép toán bitwise \texttt{(m \& bad) == bad}.
+  \item Khi số lượng ứng viên ở cấp $k$ vượt quá ngưỡng (threshold = 100), chương trình tự động bật \texttt{ProcessPoolExecutor} đa nhân CPU để giải song song hàng chục mô hình Gurobi độc lập cùng lúc.
+  \item \textbf{Tỉa Infeasibility:} Nếu $S$ bất khả thi, lưu vào \texttt{infeasible\_by\_bit}. Bất kỳ tập nào chứa $S$ sẽ bị bỏ qua ngay ở vòng lặp sinh cấp $k+1$, không tốn chi phí gọi solver.
+\end{itemize}
+
+\subsubsection{Master problem (Set-Partitioning)}
+\begin{itemize}[nosep]
+  \item Biến nhị phân $Z_\rho \in \{0, 1\}$: chọn lộ trình $\rho \in \Omega$ hay không.
+  \item Hàm mục tiêu: $\min \sum_{\rho \in \Omega} c_\rho Z_\rho$.
+  \item Ràng buộc phủ đúng 1 lần: Mỗi request $r \in R$ xuất hiện trong đúng 1 lộ trình được chọn:
+  \[
+  \sum_{\rho \in \Omega_r} Z_\rho = 1, \quad \forall r \in R
+  \]
+  \item Ràng buộc số lượng xe: $\sum_{\rho \in \Omega} Z_\rho \le |K|$.
+\end{itemize}
+
+\section{Hướng dẫn cài đặt \& chạy dự án chi tiết}
+
+\subsection{Yêu cầu môi trường}
+\begin{itemize}[nosep]
+  \item \textbf{Hệ điều hành:} Windows 10/11, Linux hoặc macOS.
+  \item \textbf{Python:} Khuyên dùng Python 3.10 - 3.12 (máy đang dùng \textbf{Python 3.12.7}).
+  \item \textbf{Gurobi Optimizer:} Yêu cầu đã cài đặt \texttt{gurobipy} (phiên bản trên máy hiện tại là \textbf{13.0.3}) và có license Gurobi (Academic License miễn phí cho sinh viên/giảng viên ĐHBK Hà Nội).
+  \item \textbf{Thư viện phụ trợ:} \texttt{psutil} (đo CPU/RAM và tự động đếm số core CPU thực để chạy song song).
+\end{itemize}
+
+Kiểm tra nhanh trong Terminal:
+\begin{lstlisting}
+python -c "import gurobipy, psutil; print('Gurobi version:', gurobipy.__version__); print('CPU Cores:', psutil.cpu_count(logical=False))"
+\end{lstlisting}
+
+\subsection{Cấu trúc tên file benchmark Naccache (2018)}
+Trong thư mục \path{code/mpdtw_instances_2019/}, các file có quy tắc đặt tên gồm bốn trường ngăn cách bằng dấu gạch dưới: \texttt{loại\_tw}, \texttt{số\_node\_max\_mỗi\_request}, \texttt{tổng\_số\_node}, \texttt{id}, kết thúc bằng \texttt{.txt}.
+\begin{itemize}[nosep]
+  \item \textbf{Loại time window:}
+  \begin{itemize}[nosep]
+    \item \texttt{n\_...}: \textbf{Narrow} (cửa sổ hẹp, chặt chẽ về thời gian $\to$ tỉa cực nhanh, giải rất nhanh).
+    \item \texttt{l\_...}: \textbf{Loose} (cửa sổ lỏng, khoảng thời gian rộng hơn $\to$ độ khó trung bình).
+    \item \texttt{w\_...}: \textbf{Wide} (chân trời thời gian toàn cục, không có time window cục bộ $\to$ không gian nghiệm bùng nổ, thách thức lớn nhất).
+  \end{itemize}
+  \item \textbf{Số node tối đa mỗi request:} \texttt{4} hoặc \texttt{8}.
+  \item \textbf{Tổng số node:} \texttt{25}, \texttt{35}, \texttt{50}, \texttt{100} (và các bộ mở rộng \texttt{200}).
+  \item \textbf{Ví dụ:}
+  \begin{itemize}[nosep]
+    \item \texttt{l\_4\_25\_1.txt}: cửa sổ Loose, tối đa 4 node/request, 25 nodes, bộ test số 1.
+    \item \texttt{w\_8\_100\_4.txt}: cửa sổ Wide, tối đa 8 node/request, 100 nodes, bộ test số 4.
+  \end{itemize}
+\end{itemize}
+
+\subsection{Các lệnh thực thi (Command Line Execution)}
+
+Mở PowerShell hoặc Command Prompt tại thư mục \path{code/}:
+\begin{lstlisting}
+cd "c:\Users\ADMIN\Desktop\HUST\Project 1\code"
+\end{lstlisting}
+
+\subsubsection{Chạy bài toán không xét tải trọng xe (Uncapacitated, mặc định)}
+\begin{lstlisting}
+python cli.py pre_sp l_4_25_1.txt
+\end{lstlisting}
+
+\subsubsection{Chạy bài toán có xét ràng buộc tải trọng xe (Capacitated)}
+Thêm cờ \texttt{--cap} vào cuối câu lệnh:
+\begin{lstlisting}
+python cli.py pre_sp l_4_25_1.txt --cap
+\end{lstlisting}
+
+\subsubsection{Chạy các instance kích thước lớn hơn}
+\begin{lstlisting}
+python cli.py pre_sp n_4_50_1.txt
+python cli.py pre_sp w_8_50_2.txt --cap
+\end{lstlisting}
+
+\subsection{Giải thích ý nghĩa các thông số trên màn hình Log}
+
+Khi chương trình chạy, console sẽ in ra log theo từng cấp $k$:
+\begin{lstlisting}
+[size 3] Starting.
+Theoretical subsets: 56                     <-- Total combinations C(8, 3) in theory
+Excluded before generation: 4 (7.14%)       <-- Subsets removed for containing infeasible level 1, 2 subsets
+Direct mask-pruned: 21 (37.50% of level)    <-- Subsets pruned by the Infeasibility Bitmask
+Routes to check: 31 (55.36% of level)       <-- Number of route MILPs actually sent to Gurobi
+Time: 0.12, Cumulative: 0.25                <-- Time for level k and cumulative time
+Feasible: 8                                 <-- Number of feasible routes found
+Infeasible: 23                              <-- Subsets proven infeasible (used to prune level 4)
+Infeasible share among solved: 74.19%       <-- Elimination rate after solving
+\end{lstlisting}
+
+Sau khi duyệt hết các cấp hoặc đạt giới hạn \texttt{TIME\_LIMIT} (mặc định 3600s = 1 giờ):
+\begin{lstlisting}
+All columns generated. Valid Routes: 41.
+Infeasible Found: 28, Mask Pruned: 47
+Infeasibility rate among solved 40.58%
+
+Requests: [5, 6] Cost: 1605.95
+Requests: [3, 7] Cost: 1589.75
+Requests: [0, 1, 2, 4] Cost: 1390.16
+
+**********************************************
+Column and Master runtime: 0.26
+Time spent in subproblem: 0.26 ~ 99.23% | , Time spend in master: <0.01
+Obj Value: 4585.85
+**********************************************
+\end{lstlisting}
+\begin{itemize}[nosep]
+  \item Các dòng \texttt{Requests: [5, 6] Cost: 1605.95} thể hiện lộ trình của xe phục vụ các request 5 và 6 với chi phí 1605.95.
+  \item \texttt{Obj Value}: tổng chi phí di chuyển tối ưu toàn cục.
+  \item Ta thấy 99.2\% thời gian nằm ở việc giải các bài toán con (subproblem), còn bài toán Master giải bằng Gurobi chỉ mất chưa tới 0.01 giây. Đây là điểm mấu chốt để khai thác hướng đi mới.
+\end{itemize}
+
+\section{Phân tích điểm nghẽn \& giới hạn của PRE-SP hiện tại}
+
+Dựa trên phân tích mã nguồn và bài báo gốc (bảng thực nghiệm và Phần 5.4, 6):
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{cll}
+\toprule
+Thành phần & Cơ chế hiện tại của PRE-SP & Điểm nghẽn / Giới hạn \\
+\midrule
+\textbf{Sinh lộ trình (Enumeration)} & Duyệt tổ hợp tăng dần $k = 1, 2, \ldots$ & Bùng nổ tổ hợp với instance lớn ($\ge 200$ nodes hoặc \texttt{w\_4\_100}). Số lượng tập con cần kiểm tra lên tới hàng chục nghìn. \\
+\textbf{Công cụ giải Subproblem} & Gọi solver Gurobi MILP cho từng tập con & Chi phí thiết lập mô hình (overhead) của Gurobi lớn khi giải hàng trăm ngàn bài toán nhỏ. Quá phụ thuộc vào license thương mại. \\
+\textbf{Luật tỉa (Pruning Rules)} & Chỉ có Infeasibility Propagation và Horizon bound & Chưa có luật tỉa theo hình học/không gian (Spatial proximity), chưa có luật tỉa theo tải trọng xe (Capacity bound) trong quá trình sinh. \\
+\textbf{Xử lý Capacity} & Hậu kiểm (Post-verification) trên Master solution & Chỉ hiệu quả khi tải trọng lỏng lẻo. Nếu tải trọng chặt ($Q$ nhỏ), nghiệm uncapacitated sẽ liên tục vi phạm $Q$, dẫn tới vòng lặp re-solve nhiều lần gây chậm. \\
+\textbf{Tính mở rộng (Scalability)} & Thuần túy Exact Method & Không có cơ chế sinh nghiệm xấp xỉ nhanh cho các bài toán công nghiệp thực tế cỡ 500 - 1000 đơn hàng. \\
+\bottomrule
+\end{tabular}
+\caption{Điểm nghẽn và giới hạn của PRE-SP hiện tại.}
+\end{table}
+
+\section{Các hướng đi mới \& đề xuất nghiên cứu khoa học}
+
+Dưới đây là bốn hướng nghiên cứu mới.
+
+\subsection{Tăng cường các luật tỉa mới}
+
+\textbf{Mục tiêu:} Giảm 50\% - 80\% số lượng bài toán con phải nạp vào Gurobi, giải quyết triệt để các bộ dữ liệu \texttt{w\_4\_100} và 200-node.
+
+\textbf{Tỉa theo giới hạn dung lượng sớm:}
+\begin{itemize}[nosep]
+  \item Hiện tại, capacity bị bỏ qua hoàn toàn lúc sinh tập con.
+  \item \textbf{Đề xuất:} Với mỗi tập con $S$, tính tổng dung lượng pickup $\sum_{r\in S}\sum_{i\in P_r} q_i$. Dù hàng có thể giao xen kẽ, nếu tổng nhu cầu tối thiểu tại bất kỳ lát cắt thời gian nào vượt quá $Q$ thì có thể tỉa ngay lập tức.
+\end{itemize}
+
+\textbf{Tỉa theo không gian hình học:}
+\begin{itemize}[nosep]
+  \item Nếu elip hoặc Convex Hull chứa các điểm của request $r_1$ và request $r_2$ quá xa nhau (khoảng cách tối thiểu giữa 2 cụm vượt quá thời gian cho phép), cặp $(r_1, r_2)$ không thể đi cùng nhau. Ghi nhận mask đôi này vào \texttt{infeasible\_masks} ngay từ đầu mà không cần giải MILP.
+\end{itemize}
+
+\textbf{Cận dưới thời gian di chuyển nhanh:}
+\begin{itemize}[nosep]
+  \item Trước khi ném một tập $S$ vào Gurobi, tính một cận dưới $LB(S)$ (ví dụ: dùng Minimum Spanning Tree hoặc thuật toán Held-Karp 1-tree relaxation cực nhanh chỉ mất vài micro-giây).
+  \item Nếu $LB(S) + \text{service time} > H$ hoặc vượt quá time window khả dĩ, kết luận ngay $S$ bất khả thi.
+\end{itemize}
+
+\subsection{Thay thế Gurobi subproblem bằng thuật toán nhãn chuyên biệt}
+
+\textbf{Mục tiêu:} Tăng tốc độ giải Subproblem lên 10 - 50 lần, loại bỏ sự phụ thuộc vào Gurobi cho bài toán con.
+
+\textbf{Vấn đề:} 99\% thời gian chạy là giải các bài toán con MILP nhỏ (chỉ có từ 4 đến 12 điểm dừng). Dùng solver đa năng như Gurobi để giải một bài toán định tuyến 8 điểm dừng là cách làm chưa tối ưu.
+
+\textbf{Giải pháp:}
+\begin{itemize}[nosep]
+  \item Thiết kế thuật toán Dynamic Programming / Pulse Algorithm hoặc Bi-directional Label Setting với các quy tắc trội (Dominance Rules) đặc thù cho MPDPTW (vừa theo dõi thời gian, vừa theo dõi trạng thái đã pickup/chưa delivery bằng bitset).
+  \item Thuật toán viết bằng C++ hoặc Cython/Numba rồi gọi từ Python. Tốc độ kiểm tra 1 route có thể đạt hàng chục ngàn route/giây.
+\end{itemize}
+
+\subsection{Phương pháp lai ghép chính xác - metaheuristic (Matheuristic: ALNS + Set Partitioning)}
+
+\textbf{Mục tiêu:} Mở rộng giải các bài toán lớn từ 200 đến 1000 khách hàng trong thời gian ngắn (vài chục giây đến vài phút).
+
+\textbf{Ý tưởng:}
+\begin{itemize}[nosep]
+  \item Thay vì liệt kê toàn bộ tổ hợp (vốn bị tắc nghẽn ở bài toán lớn), sử dụng Adaptive Large Neighborhood Search (ALNS) hoặc Genetic Algorithm để khám phá không gian tìm kiếm.
+  \item Mỗi khi ALNS tìm được các route con khả thi có chất lượng tốt, đưa toàn bộ các route này vào kho lưu trữ (Route Pool $\Omega$).
+  \item Cuối cùng, giải bài toán Set-Partitioning Master Problem trên tập $\Omega$ đã tích lũy được từ metaheuristic.
+\end{itemize}
+
+\textbf{Ý nghĩa trong khoa học:} Đây là hướng nghiên cứu tiềm năng trong tối ưu hoá tổ hợp (Matheuristics), kết hợp tốc độ khám phá của metaheuristic và sức mạnh tìm nghiệm tối ưu của quy hoạch nguyên.
+
+\subsection{Ứng dụng trí tuệ nhân tạo / machine learning hỗ trợ pruning}
+
+\textbf{Mục tiêu:} Kết hợp AI \& Optimization, xu hướng hiện đại hàng đầu trong các hội nghị OR/AI (INFORMS, NeurIPS, AAAI, CPAIOR).
+
+\textbf{Sơ đồ ý tưởng:}
+\begin{itemize}[nosep]
+  \item Cặp / Bộ Request (Graph Representation) $\to$ Graph Neural Network (GNN) / LightGBM Classifier $\to$ Dự đoán xác suất Khả thi $P(\text{Feasible})$.
+  \item Nếu $P <$ ngưỡng $\varepsilon$: tỉa ngay (prune without solving).
+  \item Nếu $P \ge$ ngưỡng $\varepsilon$: gọi solver kiểm tra chính xác.
+\end{itemize}
+
+\textbf{Mô hình phân loại nhị phân nhanh (Fast Feasibility Classifier):}
+\begin{itemize}[nosep]
+  \item Trích xuất đặc trưng của tập con: khoảng cách trung bình giữa các pickup, độ lệch time window, tỷ lệ trùng lặp thời gian, tổng nhu cầu tải trọng.
+  \item Huấn luyện mô hình nhẹ (LightGBM, MLP, hoặc Graph Neural Network - GNN) để dự đoán xác suất tập con có khả thi hay không.
+\end{itemize}
+
+\textbf{Dynamic Route Pricing / Ranking:}
+\begin{itemize}[nosep]
+  \item Dùng mô hình học máy để xếp hạng thứ tự ưu tiên sinh tập con, tập trung khám phá các tập con có tiềm năng cao xuất hiện trong nghiệm tối ưu trước.
+\end{itemize}
+
+\end{document}

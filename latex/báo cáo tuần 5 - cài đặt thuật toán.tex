@@ -1,0 +1,283 @@
+\documentclass[13pt,a4paper]{article}
+
+% ===== Tieng Viet: tu dong chon theo engine =====
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage{lmodern}
+  \usepackage{listingsutf8}
+\else
+  \usepackage{fontspec}
+  \setmainfont{Latin Modern Roman}
+  \setmonofont{DejaVu Sans Mono}
+\fi
+
+% ===== Cac goi tien ich =====
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!8},
+  keepspaces=true,
+  columns=fullflexible,
+}
+\ifPDFTeX
+  \lstset{inputencoding=utf8, extendedchars=true}
+\fi
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries Cài đặt thuật toán}
+\end{center}
+
+\section{Đặt vấn đề}
+
+MPDPTW (Multi-Pickup and Delivery Problem with Time Windows) mở rộng bài toán PDPTW truyền thống theo hướng nhiều-một:
+\begin{itemize}[nosep]
+  \item Mỗi yêu cầu gồm một tập nhiều điểm lấy hàng và duy nhất một điểm giao hàng.
+  \item Xe bắt buộc phải ghé qua toàn bộ các điểm thuộc tập lấy hàng trước khi đến điểm giao trên cùng một tuyến.
+  \item Mỗi điểm có cửa sổ thời gian phục vụ và tải trọng trên xe không được vượt quá sức chứa ở mọi thời điểm.
+\end{itemize}
+
+\subsection{Hạn chế của phương pháp PRE-SP (2026)}
+
+Phương pháp PRE-SP do Kikkert \& Forbes (2026) đề xuất tìm được nghiệm tối ưu cho 116/120 bộ dữ liệu chuẩn của Naccache (2018), nhưng có một số rào cản khi triển khai thực tế:
+\begin{itemize}[nosep]
+  \item Khoảng 99.2\% thời gian chạy tập trung vào solver Gurobi để giải bài toán con, trong đó hơn 75\% số lần gọi trả về vô nghiệm (infeasible).
+  \item Khi số lượng điểm tăng lên 100--200 hoặc gặp bộ dữ liệu có cửa sổ thời gian rộng (nhóm W), không gian tìm kiếm phình to khiến solver dễ chạm ngưỡng giới hạn 3600 giây và phụ thuộc vào bản quyền Gurobi.
+\end{itemize}
+
+\section{Thiết kế thuật toán và Cài đặt (C++17)}
+
+Dữ liệu bài toán được lưu trên các mảng tĩnh một chiều và hai chiều (\texttt{demand[]}, \texttt{twA[]}, \texttt{twB[]}, \texttt{dist[][]}) để tận dụng bộ nhớ đệm. Hàm \texttt{evaluateRoute()} duyệt tuần tự qua từng điểm trên tuyến để kiểm tra đồng thời ba ràng buộc cứng: tải trọng, cửa sổ thời gian và thứ tự lấy trước giao sau (thông qua mảng đếm \texttt{seenPickups[r]}).
+
+\subsection{Khởi tạo nghiệm ban đầu (Initial Solution)}
+
+Bắt đầu từ tập tuyến rỗng, chương trình đưa toàn bộ các yêu cầu vào danh sách chờ và gọi hàm \texttt{repair} để chèn tham lam tạo ra nghiệm khả thi ban đầu.
+
+\begin{lstlisting}
+// Add all requests (1..numRequests) to the unassigned list
+vector<vector<int>> currentRoutes;
+vector<int> allReqs(numRequests);
+iota(allReqs.begin(), allReqs.end(), 1);
+
+// Build the initial solution by greedy insertion
+repair(currentRoutes, allReqs);
+double currentCost = computeTotalCost(currentRoutes);
+\end{lstlisting}
+
+\subsection{Toán tử Phá hủy (destroy)}
+
+Ở mỗi vòng lặp, thuật toán rút ngẫu nhiên $q$ yêu cầu (bao gồm toàn bộ điểm lấy hàng và điểm giao hàng của yêu cầu đó) ra khỏi các tuyến hiện tại theo hai chiến lược luân phiên. Chiến lược \textbf{Random Removal} (\texttt{method == 0}) giúp mở rộng vùng tìm kiếm sang các cấu trúc tuyến mới, trong khi \textbf{Worst Removal} (\texttt{method == 1}) nhắm vào việc loại bỏ những yêu cầu đang làm đội tổng quãng đường nhiều nhất.
+
+\begin{lstlisting}
+void destroy(vector<vector<int>>& routes, int q, int method, vector<int>& removed, mt19937& rng)
+{
+    removed.clear();
+    vector<int> activeReqs;
+
+    // Collect requests currently present in the routes (via Delivery nodes, type == 1)
+    for (const auto& r : routes)
+        for (int u : r)
+            if (typeNode[u] == 1) activeReqs.push_back(reqId[u]);
+
+    if (activeReqs.empty()) return;
+    q = min(q, (int)activeReqs.size());
+
+    if (method == 0) // Strategy 1: Random Removal
+    {
+        shuffle(activeReqs.begin(), activeReqs.end(), rng);
+        for (int i = 0; i < q; i++) removed.push_back(activeReqs[i]);
+    }
+    else // Strategy 2: Worst Removal
+    {
+        vector<pair<double, int>> costSavings;
+        for (int rId : activeReqs)
+        {
+            double saving = 0.0;
+            for (const auto& r : routes)
+            {
+                auto it = find_if(r.begin(), r.end(), [&](int u) { return reqId[u] == rId; });
+                if (it != r.end())
+                {
+                    double c1 = 0.0, c2 = 0.0;
+                    evaluateRoute(r, c1); // Original route cost
+                    vector<int> stripped;
+                    for (int u : r) if (reqId[u] != rId) stripped.push_back(u);
+                    evaluateRoute(stripped, c2); // Cost after removing rId
+                    saving = c1 - c2; // Cost saving
+                    break;
+                }
+            }
+            costSavings.push_back({ saving, rId });
+        }
+
+        // Sort descending by saving to remove the most expensive requests first
+        sort(costSavings.rbegin(), costSavings.rend());
+        for (int i = 0; i < q; i++) removed.push_back(costSavings[i].second);
+    }
+
+    // Remove all nodes (Pickup + Delivery) of the selected requests from the routes
+    for (int rId : removed)
+        for (auto& r : routes)
+            r.erase(remove_if(r.begin(), r.end(), [&](int u) { return reqId[u] == rId; }), r.end());
+
+    // Clean up empty routes
+    routes.erase(remove_if(routes.begin(), routes.end(), [](const vector<int>& r) { return r.empty(); }), routes.end());
+}
+\end{lstlisting}
+
+\subsection{Toán tử Sửa chữa (repair)}
+
+Hàm \texttt{repair} duyệt qua danh sách các yêu cầu chưa được phục vụ và tìm cách chèn lại vào vị trí làm tăng tổng quãng đường ít nhất. Bên trong, hàm \texttt{insertRequest} sắp xếp các điểm lấy hàng theo mốc mở cửa sổ thời gian \texttt{twA} tăng dần để chèn trước, sau đó chỉ xét các vị trí nằm phía sau điểm lấy hàng cuối cùng để đặt điểm giao hàng, đảm bảo ràng buộc thứ tự luôn được thỏa mãn.
+
+\begin{lstlisting}
+void repair(vector<vector<int>>& routes, const vector<int>& unassigned)
+{
+    for (int rId : unassigned)
+    {
+        int bestR = -1;
+        double minAdded = inf;
+        vector<int> bestCandidateRoute;
+
+        // 1. Try inserting request rId into all active routes
+        for (size_t r = 0; r < routes.size(); r++)
+        {
+            vector<int> cand;
+            double added = inf;
+            // insertRequest places Pickups first, then Delivery after them
+            if (insertRequest(routes[r], rId, cand, added) && added < minAdded)
+            {
+                minAdded = added;
+                bestR = r;
+                bestCandidateRoute = cand;
+            }
+        }
+
+        // 2. If vehicles remain, try opening a new route for rId
+        if ((int)routes.size() < numVehicles)
+        {
+            vector<int> cand;
+            double added = inf;
+            if (insertRequest({}, rId, cand, added) && added < minAdded)
+            {
+                minAdded = added;
+                bestR = (int)routes.size();
+                bestCandidateRoute = cand;
+            }
+        }
+
+        // 3. Keep the insertion with the smallest added cost
+        if (bestR != -1)
+        {
+            if (bestR == (int)routes.size()) routes.push_back(bestCandidateRoute);
+            else routes[bestR] = bestCandidateRoute;
+        }
+    }
+
+    routes.erase(remove_if(routes.begin(), routes.end(), [](const vector<int>& r) { return r.empty(); }), routes.end());
+}
+\end{lstlisting}
+
+\subsection{Vòng lặp chính (ALNS kết hợp Simulated Annealing)}
+
+Quá trình tìm kiếm chạy qua 2000 vòng lặp. Tại mỗi bước, thuật toán gọi luân phiên \texttt{destroy} và \texttt{repair} để sinh nghiệm lân cận, sau đó dùng tiêu chuẩn chấp nhận của Simulated Annealing ($T_0$, hệ số làm nguội $\alpha$) để quyết định có chuyển sang trạng thái mới hay không.
+
+\begin{lstlisting}
+double T = currentCost * 0.05; // Initial temperature
+double alpha = 0.995;          // Cooling rate
+
+uniform_real_distribution<double> randReal(0.0, 1.0);
+uniform_int_distribution<int> randQ(1, max(2, numRequests / 3)); // Requests to destroy per step
+
+for (int iter = 0; iter < 2000; iter++)
+{
+    vector<vector<int>> candRoutes = currentRoutes;
+    int q = randQ(rng);
+    int method = (iter % 2 == 0) ? 0 : 1; // Alternate Random (0) and Worst Removal (1)
+
+    // Step 1: Destroy and repair to create a neighbor
+    vector<int> removed;
+    destroy(candRoutes, q, method, removed, rng);
+    repair(candRoutes, removed);
+
+    // Step 2: Evaluate the cost difference
+    double candCost = computeTotalCost(candRoutes);
+    double delta = candCost - currentCost;
+
+    // Step 3: Accept better, or worse with Metropolis probability
+    if (delta < 0 || exp(-delta / max(T, 1e-4)) > randReal(rng))
+    {
+        currentRoutes = candRoutes;
+        currentCost = candCost;
+        if (currentCost < bestCost) // Update the global best record
+        {
+            bestCost = currentCost;
+            bestRoutes = currentRoutes;
+        }
+    }
+    T *= alpha; // Cool down after each iteration
+}
+\end{lstlisting}
+
+\section{Kết quả thực nghiệm}
+
+\subsection{Thiết lập thử nghiệm}
+\begin{itemize}[nosep]
+  \item \textbf{Dữ liệu:} 12 bộ dữ liệu chuẩn của Naccache (2018), chia đều cho ba nhóm độ rộng cửa sổ thời gian: Hẹp (N), Lỏng (L) và Rộng (W).
+  \item \textbf{Môi trường:} Biên dịch bằng \texttt{g++ 15.1.0 -O3}, so sánh trực tiếp với nghiệm tối ưu của Kikkert \& Forbes (2026) qua độ lệch phần trăm.
+\end{itemize}
+
+\subsection{Bảng đối chiếu kết quả}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{clccccccc}
+\toprule
+STT & Instance & Loại TW & Số Node & Số Request & PRE-SP Opt & ALNS Cost & Gap (\%) & Thời gian ALNS \\
+\midrule
+1 & \texttt{n\_4\_25\_1}  & Narrow & 25  & 8  & 5108.86  & 5108.86  & 0.00\%  & 0.098s \\
+2 & \texttt{l\_4\_25\_1}  & Loose  & 25  & 8  & 4585.85  & 4585.85  & 0.00\%  & 0.085s \\
+3 & \texttt{w\_4\_25\_1}  & Wide   & 25  & 8  & 3979.50  & 3982.77  & +0.08\% & 0.074s \\
+4 & \texttt{n\_4\_50\_1}  & Narrow & 50  & 17 & 8695.27  & 8695.27  & 0.00\%  & 0.182s \\
+5 & \texttt{l\_4\_50\_1}  & Loose  & 50  & 17 & 7351.58  & 7370.44  & +0.26\% & 0.141s \\
+6 & \texttt{w\_4\_50\_1}  & Wide   & 50  & 17 & 5211.15  & 5677.20  & +8.94\% & 0.175s \\
+7 & \texttt{n\_8\_50\_1}  & Narrow & 50  & 9  & 7631.97  & 7631.97  & 0.00\%  & 0.095s \\
+8 & \texttt{l\_8\_50\_1}  & Loose  & 50  & 9  & 6221.15  & 6256.14  & +0.56\% & 0.089s \\
+9 & \texttt{w\_8\_50\_1}  & Wide   & 50  & 9  & 4541.06  & 5039.32  & +10.97\%& 0.154s \\
+10& \texttt{n\_4\_100\_1} & Narrow & 100 & 35 & 14515.77 & 14515.76 & 0.00\%  & 0.518s \\
+11& \texttt{l\_4\_100\_1} & Loose  & 100 & 35 & 11458.17 & 11581.02 & +1.07\% & 0.673s \\
+12& \texttt{w\_4\_100\_1} & Wide   & 100 & 35 & 8084.85  & 9158.89  & +13.28\%& 1.238s \\
+\bottomrule
+\end{tabular}
+\caption{Đối chiếu kết quả ALNS (C++) với nghiệm tối ưu PRE-SP.}
+\end{table}
+
+\section{Nhận xét và Hướng cải tiến}
+
+\textbf{Chất lượng nghiệm:} Thuật toán đạt nghiệm tối ưu (0.00\% Gap) trên toàn bộ các bộ dữ liệu có cửa sổ thời gian hẹp (N-type) và giữ mức sai số thấp (0.00\% đến 1.07\%) trên nhóm cửa sổ lỏng (L-type). Đối với nhóm cửa sổ rộng (W-type), độ lệch nằm trong khoảng 8.9\% đến 13.3\% do không gian hoán vị quá lớn, nhưng thời gian giải chỉ mất khoảng 1.2 giây thay vì hàng trăm đến 3600 giây như PRE-SP.
+
+\end{document}

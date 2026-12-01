@@ -1,0 +1,504 @@
+\documentclass[13pt,a4paper]{article}
+
+% ===== Tieng Viet: tu dong chon theo engine =====
+\usepackage{iftex}
+\ifPDFTeX
+  % pdfLaTeX: dung font T5 co dau tieng Viet
+  \usepackage[utf8]{inputenc}
+  \usepackage[T5]{fontenc}
+  \usepackage{lmodern}
+  \usepackage{listingsutf8}
+\else
+  % XeLaTeX/LuaLaTeX: dung fontspec (Unicode)
+  \usepackage{fontspec}
+  \setmainfont{Latin Modern Roman}
+  \setmonofont{DejaVu Sans Mono}
+\fi
+
+% ===== Cac goi tien ich =====
+\usepackage{geometry}
+\geometry{margin=2.5cm}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning}
+
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!8},
+  keepspaces=true,
+  columns=fullflexible,
+}
+\ifPDFTeX
+  \lstset{inputencoding=utf8, extendedchars=true}
+\fi
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.4em}
+
+\begin{document}
+
+% ===================== TRANG BIA =====================
+\begin{titlepage}
+\centering
+{\large Đại học Bách Khoa Hà Nội}\\[0.3cm]
+{\huge \textbf{BÁO CÁO MÔN HỌC}}\\[1.5cm]
+
+{\large Học phần: \textbf{Project 1}}\\[0.3cm]
+{\large Giảng viên hướng dẫn: \textbf{Ban Hà Bằng}}\\[0.3cm]
+{\large Trường Công nghệ Thông tin \& Truyền thông, ĐHBK Hà Nội}\\[0.3cm]
+{\large Sinh viên thực hiện: \textbf{Dương Đức Anh}}\\[2cm]
+
+{\large Chủ đề: \textbf{Tìm hiểu bài toán MPDPTW và thử nghiệm hướng giải ALNS}}\\[0.5cm]
+{\large (Multi-Pickup and Delivery Problem with Time Windows)}
+\end{titlepage}
+
+% ===================== NOI DUNG =====================
+\section{Tổng quan về bài báo}
+\subsection{Thông tin bài báo}
+Bài báo được nghiên cứu trong học phần có các thông tin sau:
+\begin{itemize}[nosep]
+  \item Tên bài báo: \emph{``An exact pruned route-enumeration and set-partitioning
+        approach for the multi-pickup and delivery problem with time windows''}.
+  \item Tác giả: Conor Kikkert \& Michael Forbes (School of Mathematics and Physics,
+        The University of Queensland, Australia).
+  \item Đăng trên: Tạp chí \emph{Computers \& Operations Research} (Elsevier), năm 2026.
+  \item Liên kết: \url{https://www.sciencedirect.com/science/article/pii/S0305054826002613}
+\end{itemize}
+
+Bài báo thuộc lĩnh vực Vận trù học (Operations Research), cụ thể là tối ưu hóa tổ hợp
+cho bài toán định tuyến phương tiện trong hậu cần.
+
+\subsection{Bối cảnh và bài toán}
+Bài báo nghiên cứu bài toán MPDPTW (Multi-Pickup and Delivery Problem with Time
+Windows), một dạng tổng quát của bài toán lấy và giao hàng truyền thống (PDPTW). Bài
+toán này xuất hiện phổ biến trong các ứng dụng hậu cần theo yêu cầu (on-demand
+logistics), chẳng hạn như chuyển phát nhanh và dịch vụ giao đồ ăn.
+
+Điểm mới của MPDPTW so với PDPTW cổ điển nằm ở cấu trúc nhiều-một: mỗi yêu cầu vận
+chuyển (request) gồm một tập nhiều điểm lấy hàng $P_r$ nhưng chỉ có duy nhất một điểm
+giao hàng $d_r$; xe bắt buộc phải ghé qua toàn bộ các điểm thuộc $P_r$ trước khi được
+phép tới $d_r$ trên cùng một tuyến.
+
+\subsection{Trình bày chi tiết bằng mô hình toán}
+\paragraph{Ký hiệu và tham số.}
+\begin{itemize}[nosep]
+  \item $G=(V,A)$: đồ thị có hướng, $V$ gồm kho xuất phát $o$, kho kết thúc $d$, tập
+        điểm lấy hàng $P$ và tập điểm giao hàng $D$.
+  \item $R$: tập yêu cầu; mỗi yêu cầu $r \in R$ có tập điểm lấy $P_r \subseteq P$ và một
+        điểm giao $d_r \in D$.
+  \item $t_{ij}$: thời gian di chuyển trên cung $(i,j)$; $c_{ij}$: chi phí di chuyển
+        (trong bài báo $c_{ij}=t_{ij}$).
+  \item $s_i$: thời gian phục vụ tại điểm $i$; $[a_i,b_i]$: cửa sổ thời gian; $H$: chân
+        trời thời gian toàn cục.
+  \item $K$: số xe tối đa; $Q$: sức chứa mỗi xe; $q_i$: thay đổi tải trọng tại điểm $i$
+        ($q_i>0$ tại điểm lấy, $q_i<0$ tại điểm giao).
+\end{itemize}
+
+\paragraph{Biến quyết định (bài toán con tuyến đường).}
+$x_{ij}\in\{0,1\}$ bằng 1 nếu xe đi trên cung $(i,j)$; $S_i$ là thời điểm bắt đầu phục
+vụ tại điểm $i$.
+
+\paragraph{Hàm mục tiêu.}
+\[
+\min \sum_{(i,j)\in A} c_{ij}\,x_{ij}.
+\]
+
+\paragraph{Các ràng buộc.}
+Cửa sổ thời gian và lan truyền thời gian (Big-M):
+\[
+a_i \le S_i \le b_i, \qquad
+S_i + s_i + t_{ij} - M_{ij}\,(1-x_{ij}) \le S_j,
+\]
+với $M_{ij}=\max\{0,\; b_i + s_i + t_{ij} - a_j\}$.
+
+Ràng buộc thứ tự lấy trước và giao sau, với $\mathcal{S}\subseteq R$ là tập yêu cầu
+được phục vụ trên tuyến:
+\[
+S_i + s_i + t_{i,d_r} \le S_{d_r}, \qquad \forall r\in\mathcal{S},\; \forall i\in P_r.
+\]
+
+Ràng buộc luồng: xe xuất phát từ kho $o$, kết thúc tại kho $d$, và đi vào/ra đúng một
+lần tại mỗi điểm khách hàng, cùng ràng buộc loại bỏ chu trình con:
+\[
+\sum_{j:(o,j)\in A} x_{oj} = 1,\qquad
+\sum_{i:(i,d)\in A} x_{id} = 1,
+\]
+\[
+\sum_{j:(i,j)\in A} x_{ij} = 1,\qquad
+\sum_{j:(j,i)\in A} x_{ji} = 1, \qquad \forall i\in P\cup D.
+\]
+
+Ràng buộc sức chứa (biến thể Capacitated): tải trọng tích lũy trên tuyến không vượt
+$Q$ tại mọi thời điểm.
+
+\paragraph{Bài toán chủ, phân hoạch tập hợp (Set Partitioning).}
+Sau khi liệt kê được tập lộ trình khả thi $\Omega$, ta chọn tập tuyến tối ưu:
+\[
+\min \sum_{\rho\in\Omega} c_\rho\,Z_\rho
+\quad\text{s.t.}\quad
+\sum_{\rho\in\Omega_r} Z_\rho = 1\;\; \forall r\in R,\qquad
+\sum_{\rho\in\Omega} Z_\rho \le K,
+\]
+với $Z_\rho\in\{0,1\}$ bằng 1 nếu chọn lộ trình $\rho$, và $\Omega_r$ là các lộ trình
+phục vụ yêu cầu $r$.
+
+\subsection{Đóng góp của tác giả}
+Trước bài báo, các phương pháp chính xác chủ yếu sử dụng mô hình MILP nguyên khối kết
+hợp Nhánh và Cắt (Branch-and-Cut) hoặc Nhánh và Định giá (Branch-and-Price). Cách
+tiếp cận này gặp khó khăn về khả năng mở rộng, đặc biệt với bài toán có khung thời gian
+rộng (nhóm W), do miền nới lỏng tuyến tính quá lỏng và không gian nhánh quá lớn.
+
+Đóng góp chính của Kikkert \& Forbes là đề xuất khung PRE-SP (Pruned Route Enumeration
+và Set Partitioning) theo hướng route-first, tách biệt việc kiểm tra tính khả thi của
+tuyến đơn lẻ với việc chọn tuyến toàn cục. Khung này gồm ba giai đoạn:
+\begin{enumerate}[nosep]
+  \item Tiền xử lý: thắt chặt cửa sổ thời gian và loại bỏ các cung chắc chắn vi phạm
+        thời gian để thu nhỏ không gian tìm kiếm.
+  \item Liệt kê lộ trình có tỉa (Pruned Route Enumeration): liệt kê trước
+        các tập con yêu cầu khả thi và giải bài toán con khả thi tuyến đường (chỉ xét
+        một xe). Áp dụng các luật tỉa an toàn, bảo toàn tính tối ưu: lan truyền bất khả
+        thi (nếu một tập vô nghiệm thì mọi tập cha chứa nó cũng vô nghiệm) và tỉa theo
+        chân trời thời gian.
+  \item Bài toán chủ phân hoạch tập hợp (Set Partitioning): giải quy hoạch nguyên trên
+        tập lộ trình đã lọc để chọn ra bộ tuyến tối ưu toàn cục phủ mọi yêu cầu đúng
+        một lần. Với biến thể có tải trọng, PRE-SP dùng cơ chế hiệu chỉnh động: ban đầu
+        bỏ qua ràng buộc tải, sau đó kiểm tra và chỉ giải lại những tuyến vi phạm $Q$.
+\end{enumerate}
+
+PRE-SP có khả năng chứng minh nghiệm tối ưu toàn cục. Kết quả thực nghiệm của bài báo
+cho thấy PRE-SP giải tối ưu 116/120 bộ dữ liệu chuẩn của Naccache (2018) trong giới
+hạn 1 giờ, và giải nốt 4 bộ còn lại (đều thuộc nhóm \texttt{w\_4\_100} khó nhất) khi
+nới giới hạn lên 24 giờ, tức chứng minh được tối ưu cho toàn bộ 120/120 bộ.
+
+\section{Vấn đề và một số hướng xử lý}
+\subsection{Điểm nghẽn của PRE-SP}
+Khi triển khai thực tế, PRE-SP còn một số hạn chế:
+\begin{itemize}[nosep]
+  \item Khoảng 99\% thời gian chạy tập trung ở solver Gurobi để giải bài toán con, trong
+        đó hơn 75\% số lần gọi trả về vô nghiệm.
+  \item Khi số điểm tăng lên 100 đến 200 hoặc gặp dữ liệu cửa sổ thời gian rộng (W-type),
+        không gian tìm kiếm phình to, solver dễ chạm giới hạn 3600 giây.
+  \item Phụ thuộc vào bản quyền Gurobi, một thư viện thương mại.
+\end{itemize}
+
+\subsection{Một số hướng xử lý đã xem xét}
+\begin{itemize}[nosep]
+  \item Tăng cường luật tỉa và cận dưới: tỉa theo tải trọng sớm, tỉa theo hình học
+        (bounding box), cận dưới TSP/MST nhanh, nhằm giảm số bài toán con đưa vào Gurobi.
+  \item Thay solver bài toán con bằng thuật toán nhãn chuyên biệt (Pulse/Label Setting)
+        viết bằng C++ để tăng tốc.
+  \item Matheuristic (kết hợp metaheuristic và Set Partitioning): dùng tìm kiếm lân cận
+        lớn (ALNS) sinh nhanh nhiều lộ trình tốt rồi đưa vào kho $\Omega$ để giải Master.
+  \item Ứng dụng AI hỗ trợ (ML4CO): dùng mô hình học máy dự đoán tập con vô nghiệm để tỉa
+        sớm, hoặc sắp xếp thứ tự ưu tiên mà vẫn giữ tính tối ưu.
+  \item Mở rộng mô hình thực tế: xe điện (E-MPDPTW), xe tải kết hợp drone, bài toán động.
+\end{itemize}
+
+Trong phạm vi môn học, em lựa chọn hướng Matheuristic với thuật toán ALNS để cài
+đặt và thử nghiệm.
+
+\section{Hướng thực hiện: thuật toán ALNS (C++17)}
+\subsection{Ý tưởng}
+ALNS (Adaptive Large Neighborhood Search) là phương pháp tìm kiếm lân cận lớn: ở mỗi
+bước, thuật toán phá hủy một phần nghiệm hiện tại rồi sửa chữa lại, và chấp nhận nghiệm
+mới theo tiêu chuẩn Simulated Annealing để tránh cực tiểu cục bộ. Em cài đặt bằng
+C++17, khoảng 370 đến 400 dòng và chỉ dùng thư viện chuẩn, dữ liệu lưu trên mảng phẳng
+(\texttt{demand[]}, \texttt{twA[]}, \texttt{twB[]}, \texttt{dist[][]}) nhằm tối ưu bộ nhớ đệm.
+
+Hàm \texttt{evaluateRoute()} duyệt tuần tự từng điểm trên tuyến để kiểm tra đồng thời ba
+ràng buộc cứng: tải trọng, cửa sổ thời gian và thứ tự lấy trước, giao sau, thông qua mảng
+đếm \texttt{seenPickups[r]}.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  node distance=0.6cm,
+  box/.style={draw, rounded corners, align=center, font=\footnotesize,
+              minimum width=6.2cm, minimum height=0.55cm},
+  arr/.style={->, thick}
+]
+\node[box] (init) {Khởi tạo nghiệm ban đầu};
+\node[box, below=of init] (des) {Phá hủy (destroy) $q$ request};
+\node[box, below=of des] (rep) {Sửa chữa (repair)};
+\node[box, below=of rep] (eval) {Đánh giá chi phí};
+\node[box, below=of eval] (acc) {Chấp nhận theo Simulated Annealing};
+\node[box, below=of acc] (cool) {Hạ nhiệt $T \leftarrow \alpha T$};
+\node[box, below=of cool] (dec) {Đủ 2000 vòng?};
+\node[box, below=of dec] (out) {In nghiệm tốt nhất};
+
+\draw[arr] (init)--(des);
+\draw[arr] (des)--(rep);
+\draw[arr] (rep)--(eval);
+\draw[arr] (eval)--(acc);
+\draw[arr] (acc)--(cool);
+\draw[arr] (cool)--(dec);
+\draw[arr] (dec)--node[right]{Rồi}(out);
+\draw[arr] (dec.east) -- ++(2,0) |- node[pos=0.25,above]{Chưa} (des.east);
+\end{tikzpicture}
+\caption{Sơ đồ luồng thuật toán ALNS.}
+\end{figure}
+
+\subsection{Khởi tạo nghiệm ban đầu}
+Thuật toán bắt đầu từ tập tuyến rỗng, đưa toàn bộ yêu cầu vào danh sách chờ và gọi
+\texttt{repair} để chèn tham lam, tạo nghiệm khả thi ban đầu:
+\begin{lstlisting}
+vector<vector<int>> currentRoutes;                    // Current set of vehicle routes
+vector<int> allReqs(numRequests);                     // List of request indices
+iota(allReqs.begin(), allReqs.end(), 1);              // Fill [1, 2, ..., numRequests]
+repair(currentRoutes, allReqs);                       // Greedy insertion for initial solution
+double currentCost = computeTotalCost(currentRoutes); // Total cost of initial solution
+\end{lstlisting}
+
+\subsection{Toán tử phá hủy (destroy)}
+Mỗi vòng lặp, thuật toán rút ngẫu nhiên $q$ yêu cầu (bao gồm cả điểm lấy và điểm giao
+của yêu cầu đó) ra khỏi các tuyến theo hai chiến lược luân phiên:
+\begin{itemize}[nosep]
+  \item Random Removal (\texttt{method == 0}): xóa ngẫu nhiên, mở rộng vùng tìm kiếm.
+  \item Worst Removal (\texttt{method == 1}): gỡ các yêu cầu làm đội quãng đường nhiều nhất.
+\end{itemize}
+\begin{lstlisting}
+void destroy(vector<vector<int>>& routes, int q, int method,
+             vector<int>& removed, mt19937& rng)
+{
+    removed.clear();
+    vector<int> activeReqs;
+    // Collect requests currently present in the routes (via Delivery nodes)
+    for (const auto& r : routes)
+        for (int u : r)
+            if (typeNode[u] == 1) activeReqs.push_back(reqId[u]);
+    if (activeReqs.empty()) return;
+    q = min(q, (int)activeReqs.size());
+
+    if (method == 0) {                       // Strategy 1: Random Removal
+        // Remove q random requests to widen the search
+        shuffle(activeReqs.begin(), activeReqs.end(), rng);
+        for (int i = 0; i < q; i++) removed.push_back(activeReqs[i]);
+    } else {                                 // Strategy 2: Worst Removal
+        // Compute the cost saving of removing each request
+        vector<pair<double,int>> costSavings;
+        for (int rId : activeReqs) {
+            double saving = 0.0;
+            for (const auto& r : routes) {
+                auto it = find_if(r.begin(), r.end(),
+                                  [&](int u){ return reqId[u] == rId; });
+                if (it != r.end()) {
+                    double c1 = 0.0, c2 = 0.0;
+                    evaluateRoute(r, c1);              // Original route cost
+                    vector<int> stripped;
+                    for (int u : r) if (reqId[u] != rId) stripped.push_back(u);
+                    evaluateRoute(stripped, c2);       // Cost after removing rId
+                    saving = c1 - c2;                  // Cost saving
+                    break;
+                }
+            }
+            costSavings.push_back({ saving, rId });
+        }
+        // Prioritize removing the most expensive requests
+        sort(costSavings.rbegin(), costSavings.rend());
+        for (int i = 0; i < q; i++) removed.push_back(costSavings[i].second);
+    }
+
+    // Remove all nodes (Pickup + Delivery) of selected requests from the routes
+    for (int rId : removed)
+        for (auto& r : routes)
+            r.erase(remove_if(r.begin(), r.end(),
+                    [&](int u){ return reqId[u] == rId; }), r.end());
+    // Clean up empty routes
+    routes.erase(remove_if(routes.begin(), routes.end(),
+            [](const vector<int>& r){ return r.empty(); }), routes.end());
+}
+\end{lstlisting}
+
+\subsection{Toán tử sửa chữa (repair)}
+Hàm \texttt{repair} duyệt các yêu cầu chưa phục vụ và chèn lại vào vị trí làm tăng tổng
+quãng đường ít nhất. Hàm \texttt{insertRequest} xếp các điểm lấy theo mốc mở cửa sổ
+thời gian \texttt{twA} tăng dần để chèn trước, sau đó chỉ xét vị trí phía sau điểm lấy
+cuối cùng để đặt điểm giao, bảo đảm thứ tự luôn được thỏa mãn:
+\begin{lstlisting}
+void repair(vector<vector<int>>& routes, const vector<int>& unassigned)
+{
+    for (int rId : unassigned) {
+        int bestR = -1;
+        double minAdded = inf;
+        vector<int> bestCandidateRoute;
+
+        // 1. Try inserting request rId into all active routes
+        for (size_t r = 0; r < routes.size(); r++) {
+            vector<int> cand; double added = inf;
+            // insertRequest places Pickups first, then Delivery after them
+            if (insertRequest(routes[r], rId, cand, added) && added < minAdded) {
+                minAdded = added; bestR = r; bestCandidateRoute = cand;
+            }
+        }
+        // 2. If vehicles remain, try opening a new route
+        if ((int)routes.size() < numVehicles) {
+            vector<int> cand; double added = inf;
+            if (insertRequest({}, rId, cand, added) && added < minAdded) {
+                minAdded = added; bestR = (int)routes.size();
+                bestCandidateRoute = cand;
+            }
+        }
+        // 3. Keep the insertion with the smallest added cost
+        if (bestR != -1) {
+            if (bestR == (int)routes.size()) routes.push_back(bestCandidateRoute);
+            else routes[bestR] = bestCandidateRoute;
+        }
+    }
+    // Remove empty routes after insertion
+    routes.erase(remove_if(routes.begin(), routes.end(),
+            [](const vector<int>& r){ return r.empty(); }), routes.end());
+}
+\end{lstlisting}
+
+\subsection{Vòng lặp chính (kết hợp Simulated Annealing)}
+Tìm kiếm chạy qua 2000 vòng với hạt ngẫu nhiên cố định (seed = 42) để kết quả tái lập
+được. Mỗi bước, thuật toán gọi luân phiên \texttt{destroy} và
+\texttt{repair} để sinh nghiệm lân cận, rồi dùng tiêu chuẩn Metropolis của Simulated
+Annealing ($T_0 = 0.05\,\text{Cost}_0$, hệ số làm nguội $\alpha = 0.995$) để quyết định
+chấp nhận:
+\begin{lstlisting}
+double T = currentCost * 0.05;     // Initial temperature
+double alpha = 0.995;              // Cooling rate
+uniform_real_distribution<double> randReal(0.0, 1.0);
+uniform_int_distribution<int> randQ(1, max(2, numRequests / 3)); // Requests to destroy per step
+
+for (int iter = 0; iter < 2000; iter++) {
+    vector<vector<int>> candRoutes = currentRoutes;
+    int q = randQ(rng);
+    int method = (iter % 2 == 0) ? 0 : 1;   // Alternate Random / Worst
+    vector<int> removed;
+    // Step 1: Destroy then repair to create a neighbor
+    destroy(candRoutes, q, method, removed, rng);
+    repair(candRoutes, removed);
+
+    // Step 2: Evaluate the cost difference
+    double candCost = computeTotalCost(candRoutes);
+    double delta = candCost - currentCost;
+    // Step 3: Accept better, or worse with Metropolis probability
+    if (delta < 0 || exp(-delta / max(T, 1e-4)) > randReal(rng)) {
+        currentRoutes = candRoutes; currentCost = candCost;
+        if (currentCost < bestCost) { bestCost = currentCost; bestRoutes = currentRoutes; } // Update best record
+    }
+    T *= alpha;                     // Cool down after each iteration
+}
+\end{lstlisting}
+
+\section{Kết quả thực nghiệm}
+\subsection{Thiết lập thử nghiệm}
+\begin{itemize}[nosep]
+  \item Dữ liệu: Bộ chuẩn của Naccache (2018) gồm 120 bộ, sinh từ tổ hợp 3 loại cửa sổ
+        thời gian (Hẹp N, Lỏng L, Rộng W), 2 độ dài request (4 hoặc 8 điểm), 4 số node
+        (25, 35, 50, 100) và 5 biến thể mỗi tổ hợp ($3\times2\times4\times5=120$). Trong
+        báo cáo này, em chọn 12 bộ đại diện, phủ đủ ba nhóm N/L/W ở các kích thước
+        25, 50, 100 node và cả request 4 lẫn 8, để so sánh với nghiệm tối ưu PRE-SP.
+        Việc chạy toàn bộ 120 bộ (nhất là nhóm W cỡ 100--200 node, mỗi bộ có thể mất tới
+        3600 giây) vượt quá phạm vi thời gian của một báo cáo môn học.
+  \item Môi trường: biên dịch \texttt{g++ 15.1.0 -O3}, đối chiếu với nghiệm tối ưu của
+        Kikkert \& Forbes (2026).
+  \item Độ lệch: $\text{Gap (\%)} = \dfrac{\text{ALNS Cost} - \text{PRE-SP Optimal}}{\text{PRE-SP Optimal}} \times 100\%$.
+\end{itemize}
+
+\subsection{Bảng đối chiếu kết quả}
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{clccccccc}
+\toprule
+STT & Instance & Loại TW & Node & Req & PRE-SP Opt & ALNS Cost & Gap (\%) & Thời gian \\
+\midrule
+1 & \texttt{n\_4\_25\_1}  & Narrow & 25  & 8  & 5108.86  & 5108.86  & 0.00\%  & 0.098s \\
+2 & \texttt{l\_4\_25\_1}  & Loose  & 25  & 8  & 4585.85  & 4585.85  & 0.00\%  & 0.085s \\
+3 & \texttt{w\_4\_25\_1}  & Wide   & 25  & 8  & 3979.50  & 3982.77  & +0.08\% & 0.074s \\
+4 & \texttt{n\_4\_50\_1}  & Narrow & 53  & 17 & 8695.27  & 8695.27  & 0.00\%  & 0.182s \\
+5 & \texttt{l\_4\_50\_1}  & Loose  & 53  & 17 & 7351.58  & 7370.44  & +0.26\% & 0.141s \\
+6 & \texttt{w\_4\_50\_1}  & Wide   & 53  & 17 & 5211.15  & 5677.20  & +8.94\% & 0.175s \\
+7 & \texttt{n\_8\_50\_1}  & Narrow & 50  & 9  & 7631.97  & 7631.97  & 0.00\%  & 0.095s \\
+8 & \texttt{l\_8\_50\_1}  & Loose  & 50  & 9  & 6221.15  & 6256.14  & +0.56\% & 0.089s \\
+9 & \texttt{w\_8\_50\_1}  & Wide   & 50  & 9  & 4541.06  & 5039.32  & +10.97\%& 0.154s \\
+10& \texttt{n\_4\_100\_1} & Narrow & 103 & 35 & 14515.77 & 14515.76 & 0.00\%  & 0.518s \\
+11& \texttt{l\_4\_100\_1} & Loose  & 103 & 35 & 11458.17 & 11581.02 & +1.07\% & 0.673s \\
+12& \texttt{w\_4\_100\_1} & Wide   & 103 & 35 & 8084.85  & 9158.89  & +13.28\%& 1.238s \\
+\bottomrule
+\end{tabular}
+\caption{Đối chiếu kết quả ALNS (C++) với nghiệm tối ưu PRE-SP.}
+\end{table}
+
+\subsection{Nhận xét}
+\begin{itemize}[nosep]
+  \item Nhóm Narrow: đạt nghiệm tối ưu với Gap 0.00\% trên mọi instance.
+  \item Nhóm Loose: sai số nhỏ, từ 0.00\% đến 1.07\%.
+  \item Nhóm Wide: sai số từ 8 đến 13\% do không gian hoán vị lớn, nhưng thời gian chỉ
+        khoảng 1.2 giây.
+  \item Nhìn chung, ALNS chạy nhanh, chỉ dưới 1.3 giây cho bài 100 node, so với PRE-SP.
+\end{itemize}
+
+\section{Hướng phát triển}
+Kết quả thực nghiệm cho thấy ALNS đạt chất lượng tốt trên nhóm Narrow và Loose, nhưng
+còn sai số đáng kể trên nhóm Wide. Từ đó có thể phát triển theo các hướng sau.
+
+Thứ nhất, làm phong phú kho lộ trình bằng cách cho ALNS chạy với nhiều hạt ngẫu nhiên
+khác nhau và nhiều cấu hình tham số, thay vì chỉ một lần chạy duy nhất. Mỗi lần chạy
+cho ra một tập nghiệm tốt; việc tích lũy qua nhiều lần sẽ giúp kho lộ trình đa dạng hơn
+và tăng khả năng tìm được phương án ghép tuyến chất lượng.
+
+Thứ hai, bổ sung toán tử phá hủy Shaw Removal, vốn gỡ các yêu cầu tương đồng về vị trí
+địa lý và thời gian. Toán tử này nhắm vào các cụm yêu cầu gần nhau, giúp phá vỡ những
+cấu trúc tuyến cục bộ mà Random Removal hay Worst Removal chưa xử lý hiệu quả.
+
+Thứ ba, bổ sung cơ chế cập nhật trọng số thích nghi để tự động điều chỉnh xác suất chọn
+từng toán tử phá hủy dựa trên hiệu quả thực tế của chúng, thay cho việc luân phiên cố
+định như hiện tại.
+
+Thứ tư, nâng cấp hàm \texttt{repair} từ chèn tham lam sang Regret-2 Insertion, tức ưu
+tiên chèn những yêu cầu có ít lựa chọn khả thi nhất trước. Cách này thường làm giảm sai
+số trên các bài toán có không gian tìm kiếm rộng như nhóm Wide.
+
+Các hướng trên đều có thể thực hiện ngay trên nền tảng C++ hiện có mà không cần thay đổi
+kiến trúc tổng thể.
+
+\section{Kết luận}
+Qua quá trình làm bài, em đã đạt được các kết quả sau.
+
+Về lý thuyết, em đã đọc và hiểu bài báo gốc cùng khung phương pháp PRE-SP, nắm được
+cách bài toán MPDPTW được mô hình hóa bằng quy hoạch nguyên và cách PRE-SP kết hợp
+liệt kê lộ trình có tỉa với bài toán phân hoạch tập hợp để tìm nghiệm tối ưu toàn cục.
+
+Về phân tích, em xác định được các điểm nghẽn của PRE-SP, đặc biệt là việc phần lớn
+thời gian chạy dành cho solver Gurobi và tỷ lệ bài toán con vô nghiệm cao, từ đó so sánh
+một số hướng xử lý khả thi và lựa chọn hướng Matheuristic cho phần thực nghiệm.
+
+Về thực nghiệm, em đã tự cài đặt thuật toán ALNS bằng C++17 với các toán tử phá hủy
+Random Removal và Worst Removal, toán tử sửa chữa chèn tham lam, cùng tiêu chuẩn chấp
+nhận Simulated Annealing, rồi benchmark trên 12 bộ dữ liệu đại diện.
+
+Kết quả cho thấy thuật toán đạt nghiệm tối ưu trên nhóm Narrow, sai số thấp trên nhóm
+Loose và thời gian giải dưới 1.3 giây cho bài 100 node, nhanh hơn đáng kể so với PRE-SP.
+Hạn chế còn lại là sai số lớn hơn trên nhóm Wide, và đây chính là các hướng phát triển
+đã nêu ở phần trước.
+
+\section*{Tài liệu tham khảo}
+\begin{itemize}[nosep]
+  \item Kikkert, C., Forbes, M. (2026). An exact pruned route-enumeration and
+        set-partitioning approach for the multi-pickup and delivery problem with time
+        windows. \emph{Computers \& Operations Research}.
+  \item Naccache, L. C., Coelho, L. C., et al. (2018). Multi-Pickup and Delivery
+        Dataset. Bộ dữ liệu benchmark MPDPTW.
+  \item Aziez, I., Côté, J.-F., Coelho, L. C. (2020). Exact algorithms for the
+        multi-pickup and delivery problem with time windows. \emph{European Journal of
+        Operational Research}, 284(3), 906--919.
+\end{itemize}
+
+\end{document}
